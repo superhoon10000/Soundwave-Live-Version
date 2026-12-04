@@ -14,6 +14,9 @@ const client = new Client();
 async function migrate() {
   await client.connect();
 
+  // Serialize migration runners sharing this PostgreSQL database.
+  await client.query("SELECT pg_advisory_lock(49106, 1)");
+
   await client.query(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       filename TEXT PRIMARY KEY,

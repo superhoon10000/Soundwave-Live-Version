@@ -1,3 +1,4 @@
+import { createFrontendHandler } from "./static/frontend.js";
 import pg from "pg";
 
 import { createApp } from "./app.js";
@@ -53,7 +54,11 @@ const port =
 Number(process.env.PORT ?? 8080);
 
 const database =
-new Pool();
+new Pool(process.env.NODE_ENV === "production"
+  ? { max: 5, connectionTimeoutMillis: 10000 }
+  : {});
+
+database.on("error", () => console.error("Idle PostgreSQL connection failed"));
 
 const tokenService =
 createTokenService(
@@ -154,6 +159,9 @@ createApp({
 
   handleSearchRequest,
 
+  handleFrontendRequest: process.env.FRONTEND_DIST
+    ? createFrontendHandler(process.env.FRONTEND_DIST)
+    : undefined,
   mediaRoot: process.env.MEDIA_ROOT
 });
 

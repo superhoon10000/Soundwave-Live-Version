@@ -3,3 +3,9 @@ node_modules/
 .env.test
 # Used to store the .mps used to play in the app
 # mediaFiles
+
+# Deployment credentials and generated artifacts
+.env.*
+gha-creds-*.json
+artifacts/
+*.secret
