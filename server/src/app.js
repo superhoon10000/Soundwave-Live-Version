@@ -108,6 +108,7 @@ export function createApp({
   findTrackById,
   handleCatalogRequest,
   handleSearchRequest,
+  handleFrontendRequest,
   mediaRoot = DEFAULT_MEDIA_ROOT
 } = {}) {
   if (
@@ -601,6 +602,8 @@ export function createApp({
         return;
       }
     }
+
+    if (handleFrontendRequest && await handleFrontendRequest(req, res)) return;
 
     /*
      * Default 404.

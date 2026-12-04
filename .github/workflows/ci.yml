@@ -778,3 +778,74 @@ jobs:
         env:
           CI: "true"
         run: node scripts/compose-smoke-test.mjs
+
+  production-release-image:
+    name: Production Release Image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build immutable production candidate
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          docker build --file Dockerfile.production --build-arg "SOUNDWAVE_COMMIT=$env:GITHUB_SHA" --tag "soundwave-release:$env:GITHUB_SHA" .
+      - name: Test exact production image against isolated PostgreSQL
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $image = "soundwave-release:$env:GITHUB_SHA"
+          docker network create sw-release-ci
+          docker run -d --name sw-release-db --network sw-release-ci -e POSTGRES_USER=soundwave -e POSTGRES_PASSWORD=isolated-ci-only -e POSTGRES_DB=soundwave postgres:16
+          $ready = $false
+          for ($i=0; $i -lt 60; $i++) {
+            $PSNativeCommandUseErrorActionPreference = $false
+            docker exec sw-release-db pg_isready -U soundwave -d soundwave
+            $ready = $LASTEXITCODE -eq 0
+            $PSNativeCommandUseErrorActionPreference = $true
+            if ($ready) { break }
+            Start-Sleep -Seconds 2
+          }
+          if (-not $ready) { throw 'PostgreSQL did not become ready' }
+          $db = @('--network','sw-release-ci','-e','PGHOST=sw-release-db','-e','PGPORT=5432','-e','PGUSER=soundwave','-e','PGPASSWORD=isolated-ci-only','-e','PGDATABASE=soundwave')
+          docker run --rm @db $image node database/migrate.js
+          docker run --rm @db $image node database/migrate.js
+          docker run --rm @db -e DEMO_USERNAME=ci_demo -e DEMO_PASSWORD=ci-only-demo-password-123 $image node server/scripts/bootstrap-demo.mjs
+          docker run --rm @db -e DEMO_USERNAME=ci_demo -e DEMO_PASSWORD=ci-only-demo-password-123 $image node server/scripts/bootstrap-demo.mjs
+          docker run -d --name sw-release-app @db -e JWT_SECRET=ci-login-secret-not-for-production-123 -e MEDIA_TICKET_SECRET=ci-media-secret-not-for-production-456 --mount "type=bind,source=$($PWD.Path)/mediaFiles,target=/mnt/music/mediaFiles,readonly" -p 127.0.0.1:18080:8080 $image
+          $ready = $false
+          for ($i=0; $i -lt 60; $i++) {
+            try { $ready = (Invoke-WebRequest http://127.0.0.1:18080/health -TimeoutSec 3).StatusCode -eq 200 } catch { }
+            if ($ready) { break }
+            Start-Sleep -Seconds 2
+          }
+          if (-not $ready) { throw 'Production container failed to start' }
+          $env:SOUNDWAVE_URL = 'http://127.0.0.1:18080'
+          $env:EXPECTED_SHA = $env:GITHUB_SHA
+          $env:DEMO_USERNAME = 'ci_demo'
+          $env:DEMO_PASSWORD = 'ci-only-demo-password-123'
+          node scripts/smoke-test-deployed.mjs
+      - name: Container diagnostics and cleanup
+        if: always()
+        shell: pwsh
+        run: |
+          docker logs sw-release-app
+          docker rm -f sw-release-app sw-release-db
+          docker network rm sw-release-ci
+          exit 0
+      - name: Save tested image for CD
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          docker save --output soundwave-image.tar "soundwave-release:$env:GITHUB_SHA"
+      - name: Publish tested image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: soundwave-release-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          path: soundwave-image.tar
+          if-no-files-found: error
+          retention-days: 7

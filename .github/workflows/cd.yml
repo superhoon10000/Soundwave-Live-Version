@@ -1,0 +1,189 @@
+name: Soundwave CD
+on:
+  workflow_run:
+    workflows: [Soundwave CI]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+concurrency:
+  group: soundwave-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: production
+    env:
+      PROJECT: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+      WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+      DEPLOY_SA: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      RUNTIME_SA: ${{ vars.CLOUD_RUN_RUNTIME_SERVICE_ACCOUNT }}
+      JOB_SA: ${{ vars.CLOUD_RUN_JOB_SERVICE_ACCOUNT }}
+      SERVICE: ${{ vars.CLOUD_RUN_SERVICE }}
+      SQL_INSTANCE: ${{ vars.CLOUD_SQL_INSTANCE }}
+      REGISTRY: ${{ vars.ARTIFACT_REGISTRY_REPOSITORY }}
+      BUCKET: ${{ vars.MEDIA_BUCKET }}
+      DEMO_USERNAME: ${{ vars.DEMO_USERNAME }}
+      BOOTSTRAP_DEMO: ${{ vars.BOOTSTRAP_DEMO }}
+      EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Check configuration and freshness
+        id: config
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          foreach ($key in @('PROJECT','REGION','WIF_PROVIDER','DEPLOY_SA','RUNTIME_SA','JOB_SA','SERVICE','SQL_INSTANCE','REGISTRY','BUCKET','DEMO_USERNAME','EXPECTED_SHA')) {
+            if (-not [Environment]::GetEnvironmentVariable($key)) { throw "Missing configuration: $key" }
+          }
+          if ((git rev-parse HEAD) -ne $env:EXPECTED_SHA) { throw 'Checkout mismatch' }
+          $tip = (git ls-remote origin refs/heads/main).Split("`t")[0]
+          if ($tip -ne $env:EXPECTED_SHA) { throw 'Stale CI run: latest main commit must pass CI' }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Download exact tested container
+        uses: actions/download-artifact@v4
+        with:
+          name: soundwave-release-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}-${{ github.event.workflow_run.head_sha }}
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Verify local image identity
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          docker load -i soundwave-image.tar
+          $image = "soundwave-release:$env:EXPECTED_SHA"
+          $revision = docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' $image
+          if ($revision -ne $env:EXPECTED_SHA) { throw 'Image commit label mismatch' }
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Publish tested image and resolve immutable digest
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $hostName = "${env:REGION}-docker.pkg.dev"
+          gcloud auth configure-docker $hostName --quiet
+          $tag = "$hostName/$env:PROJECT/$env:REGISTRY/soundwave:$env:EXPECTED_SHA"
+          docker tag "soundwave-release:$env:EXPECTED_SHA" $tag
+          docker push $tag
+          $digest = gcloud artifacts docker images describe $tag --project=$env:PROJECT --format='value(image_summary.digest)'
+          if ($digest -notmatch '^sha256:[a-f0-9]{64}$') { throw 'Could not resolve published image digest' }
+          "RELEASE_IMAGE=$hostName/$env:PROJECT/$env:REGISTRY/soundwave@$digest" >> $env:GITHUB_ENV
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SA }}
+      - name: Apply database migrations (no automatic seed)
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $dbEnv = "PGHOST=/cloudsql/$env:SQL_INSTANCE,PGPORT=5432,PGUSER=soundwave_app,PGDATABASE=soundwave_prod"
+          gcloud run jobs deploy soundwave-migrate --project=$env:PROJECT --region=$env:REGION --image=$env:RELEASE_IMAGE --service-account=$env:JOB_SA --set-cloudsql-instances=$env:SQL_INSTANCE --set-env-vars=$dbEnv --set-secrets=PGPASSWORD=soundwave-db-password:1 --command=node --args=database/migrate.js --tasks=1 --max-retries=0 --task-timeout=600s --quiet
+          gcloud run jobs execute soundwave-migrate --project=$env:PROJECT --region=$env:REGION --wait --quiet
+      - uses: google-github-actions/auth@v3
+        if: env.BOOTSTRAP_DEMO == 'true'
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SA }}
+      - name: Explicit initial demo bootstrap
+        if: env.BOOTSTRAP_DEMO == 'true'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $dbEnv = "PGHOST=/cloudsql/$env:SQL_INSTANCE,PGPORT=5432,PGUSER=soundwave_app,PGDATABASE=soundwave_prod,DEMO_USERNAME=$env:DEMO_USERNAME"
+          gcloud run jobs deploy soundwave-bootstrap --project=$env:PROJECT --region=$env:REGION --image=$env:RELEASE_IMAGE --service-account=$env:JOB_SA --set-cloudsql-instances=$env:SQL_INSTANCE --set-env-vars=$dbEnv "--set-secrets=PGPASSWORD=soundwave-db-password:1,DEMO_PASSWORD=soundwave-demo-password:1" --command=node --args=server/scripts/bootstrap-demo.mjs --tasks=1 --max-retries=0 --task-timeout=600s --quiet
+          gcloud run jobs execute soundwave-bootstrap --project=$env:PROJECT --region=$env:REGION --wait --quiet
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SA }}
+      - name: Deploy candidate without production traffic
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $dbEnv = "PGHOST=/cloudsql/$env:SQL_INSTANCE,PGPORT=5432,PGUSER=soundwave_app,PGDATABASE=soundwave_prod,MEDIA_ROOT=/mnt/music,NODE_ENV=production,FRONTEND_DIST=/app/client/dist"
+          $current = gcloud run services describe $env:SERVICE --project=$env:PROJECT --region=$env:REGION --format=json | ConvertFrom-Json
+          $existing = @($current.spec.template.spec.volumes | Where-Object name -eq 'music')
+          $mountArgs = @()
+          if ($existing.Count -eq 0) {
+            $mountArgs = @("--add-volume=name=music,type=cloud-storage,bucket=$env:BUCKET,readonly=true", '--add-volume-mount=volume=music,mount-path=/mnt/music')
+          } else {
+            $mount = @($current.spec.template.spec.containers[0].volumeMounts | Where-Object { $_.name -eq 'music' -and $_.mountPath -eq '/mnt/music' })
+            if ($mount.Count -ne 1) { throw 'Existing music volume mount does not match /mnt/music' }
+            # Cloud Run v1 represents Cloud Storage as a CSI volume.
+            if ($existing[0].csi.driver -ne 'gcsfuse.run.googleapis.com' -or $existing[0].csi.volumeAttributes.bucketName -ne $env:BUCKET -or $existing[0].csi.readOnly -ne $true) { throw 'Existing music volume does not match configured private read-only bucket' }
+          }
+          gcloud run deploy $env:SERVICE --project=$env:PROJECT --region=$env:REGION --image=$env:RELEASE_IMAGE --service-account=$env:RUNTIME_SA --set-cloudsql-instances=$env:SQL_INSTANCE --set-env-vars=$dbEnv "--set-secrets=PGPASSWORD=soundwave-db-password:1,JWT_SECRET=soundwave-jwt:1,MEDIA_TICKET_SECRET=soundwave-media-ticket:1" @mountArgs --execution-environment=gen2 --port=8080 --cpu=1 --memory=512Mi --concurrency=20 --max-instances=2 --min-instances=0 --timeout=300s --no-traffic --tag=candidate --quiet
+          $service = gcloud run services describe $env:SERVICE --project=$env:PROJECT --region=$env:REGION --format=json | ConvertFrom-Json
+          $target = @($service.status.traffic | Where-Object tag -eq 'candidate')
+          if ($target.Count -ne 1 -or -not $target[0].url -or -not $target[0].revisionName) { throw 'Candidate URL or revision missing' }
+          "SOUNDWAVE_URL=$($target[0].url)" >> $env:GITHUB_ENV
+          "CANDIDATE_REVISION=$($target[0].revisionName)" >> $env:GITHUB_ENV
+          "PUBLIC_URL=$($service.status.url)" >> $env:GITHUB_ENV
+      - name: Verify tagged candidate over HTTPS
+        env:
+          DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          node scripts/smoke-test-deployed.mjs
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SA }}
+      - name: Promote verified revision
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $tip = (git ls-remote origin refs/heads/main).Split("`t")[0]
+          if ($tip -ne $env:EXPECTED_SHA) { throw 'Main changed during deployment; candidate not promoted' }
+          $before = gcloud run services describe $env:SERVICE --project=$env:PROJECT --region=$env:REGION --format=json | ConvertFrom-Json
+          $previous = @($before.status.traffic | Where-Object { $_.percent -gt 0 } | ForEach-Object { "$($_.revisionName)=$($_.percent)" }) -join ','
+          if (-not $previous) { throw 'No previous traffic target found; provision the initial placeholder service first' }
+          "PREVIOUS_TRAFFIC=$previous" >> $env:GITHUB_ENV
+          gcloud run services update-traffic $env:SERVICE --project=$env:PROJECT --region=$env:REGION "--to-revisions=$env:CANDIDATE_REVISION=100" --quiet
+      - name: Verify public URL
+        id: public_smoke
+        continue-on-error: true
+        env:
+          DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:SOUNDWAVE_URL = $env:PUBLIC_URL
+          $passed = $false
+          for ($i=0; $i -lt 3; $i++) {
+            try { node scripts/smoke-test-deployed.mjs; $passed = $true; break } catch { Start-Sleep -Seconds 10 }
+          }
+          if (-not $passed) { throw 'Public smoke failed' }
+          "### Soundwave release verified`n- Commit: $env:EXPECTED_SHA`n- Image: $env:RELEASE_IMAGE`n- Revision: $env:CANDIDATE_REVISION`n- URL: $env:PUBLIC_URL" >> $env:GITHUB_STEP_SUMMARY
+      - uses: google-github-actions/auth@v3
+        if: steps.public_smoke.outcome == 'failure'
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SA }}
+      - name: Restore prior traffic when public smoke fails
+        if: steps.public_smoke.outcome == 'failure'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          gcloud run services update-traffic $env:SERVICE --project=$env:PROJECT --region=$env:REGION --to-revisions=$env:PREVIOUS_TRAFFIC --quiet
+          throw 'Public smoke failed; prior traffic restored (database migrations are not reverted)'
+      - uses: google-github-actions/auth@v3
+        if: always() && env.CANDIDATE_REVISION != ''
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SA }}
+      - name: Remove temporary candidate tag
+        if: always() && env.CANDIDATE_REVISION != ''
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          gcloud run services update-traffic $env:SERVICE --project=$env:PROJECT --region=$env:REGION --remove-tags=candidate --quiet

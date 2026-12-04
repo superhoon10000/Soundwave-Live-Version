@@ -4362,3 +4362,6 @@ New features should:
 
 The repository will continue to evolve through the remaining CPSC 491
 sprints.
+## Hosted continuous deployment (optional)
+
+See [zero-to-cloud deployment guide](docs/cloud-deployment-guide.md) for a separate Google Cloud deployment retaining PostgreSQL and the current authentication/media stack. Local development and the existing Compose path remain available. See [deployment validation record](docs/deployment-validation.md) for verification status and limitations.
