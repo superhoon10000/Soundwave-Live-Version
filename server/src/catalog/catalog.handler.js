@@ -28,6 +28,8 @@ function parsePositiveIntegerId(value) {
   return id;
 }
 
+// SCRUM-354: Log fixed operation labels only. Raw errors may contain
+// stack traces, filesystem paths, database diagnostics, or credentials.
 export function createCatalogHandler(
   catalogService,
   { tokenService } = {}
@@ -96,11 +98,8 @@ export function createCatalogHandler(
           "Cache-Control": "no-store"
         });
         response.end();
-      } catch (error) {
-        console.error(
-          "Favorites mutation request failed:",
-          error
-        );
+      } catch {
+        console.error("Favorites mutation request failed");
 
         writeJson(response, 500, {
           error: "library_unavailable"
@@ -122,11 +121,8 @@ export function createCatalogHandler(
           request,
           tokenService
         );
-      } catch (error) {
-        console.error(
-          "Favorites authentication configuration failed:",
-          error
-        );
+      } catch {
+        console.error("Favorites authentication configuration failed");
 
         writeJson(response, 500, {
           error: "library_unavailable"
@@ -157,11 +153,8 @@ export function createCatalogHandler(
 
         writeJson(response, 200, favorites);
         return true;
-      } catch (error) {
-        console.error(
-          "Favorites library request failed:",
-          error
-        );
+      } catch {
+        console.error("Favorites library request failed");
 
         writeJson(response, 500, {
           error: "library_unavailable"
@@ -185,11 +178,8 @@ export function createCatalogHandler(
         );
 
         return true;
-      } catch (error) {
-        console.error(
-          "Catalog request failed:",
-          error
-        );
+      } catch {
+        console.error("Catalog track list request failed");
 
         writeJson(
           response,
@@ -260,11 +250,8 @@ export function createCatalogHandler(
         );
 
         return true;
-      } catch (error) {
-        console.error(
-          "Catalog request failed:",
-          error
-        );
+      } catch {
+        console.error("Catalog track detail request failed");
 
         writeJson(
           response,
@@ -289,11 +276,8 @@ export function createCatalogHandler(
             request,
             tokenService
           );
-      } catch (error) {
-        console.error(
-          "Library authentication configuration failed:",
-          error
-        );
+      } catch {
+        console.error("Library authentication configuration failed");
 
         writeJson(
           response,
@@ -331,11 +315,8 @@ export function createCatalogHandler(
         );
 
         return true;
-      } catch (error) {
-        console.error(
-          "Recently-added library request failed:",
-          error
-        );
+      } catch {
+        console.error("Recently-added library request failed");
 
         writeJson(
           response,
@@ -372,11 +353,8 @@ export function createCatalogHandler(
         );
 
         return true;
-      } catch (error) {
-        console.error(
-          "Catalog request failed:",
-          error
-        );
+      } catch {
+        console.error("Catalog artist list request failed");
 
         writeJson(
           response,
@@ -447,11 +425,8 @@ export function createCatalogHandler(
         );
 
         return true;
-      } catch (error) {
-        console.error(
-          "Catalog request failed:",
-          error
-        );
+      } catch {
+        console.error("Catalog artist detail request failed");
 
         writeJson(
           response,
@@ -488,11 +463,8 @@ export function createCatalogHandler(
         );
 
         return true;
-      } catch (error) {
-        console.error(
-          "Catalog request failed:",
-          error
-        );
+      } catch {
+        console.error("Catalog album list request failed");
 
         writeJson(
           response,
@@ -563,11 +535,8 @@ export function createCatalogHandler(
         );
 
         return true;
-      } catch (error) {
-        console.error(
-          "Catalog request failed:",
-          error
-        );
+      } catch {
+        console.error("Catalog album detail request failed");
 
         writeJson(
           response,

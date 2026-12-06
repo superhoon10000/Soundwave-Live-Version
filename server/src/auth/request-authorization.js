@@ -46,11 +46,9 @@ export async function authorizeRevocableRequest(
     }
 
     return principal;
-  } catch (error) {
-    console.error(
-      "Request authorization failed:",
-      error
-    );
+  } catch {
+    // SCRUM-354: Never emit raw exception details to shared logs.
+    console.error("Request authorization failed");
 
     if (response.headersSent) {
       response.destroy();
