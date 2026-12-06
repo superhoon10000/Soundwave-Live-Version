@@ -4365,3 +4365,9 @@ sprints.
 ## Hosted continuous deployment (optional)
 
 See [zero-to-cloud deployment guide](docs/cloud-deployment-guide.md) for a separate Google Cloud deployment retaining PostgreSQL and the current authentication/media stack. Local development and the existing Compose path remain available. See [deployment validation record](docs/deployment-validation.md) for verification status and limitations.
+
+To add songs to the deployed catalog, use the separate manual
+[GitHub media import workflow](docs/deploying-new-songs.md). It uploads only the
+reviewed manifest batch, verifies file hashes, and imports through a Cloud Run
+job after the matching application release is deployed. One-time bucket IAM
+grants by the cloud owner are required; pushing MP3s alone does not import them.
