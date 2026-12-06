@@ -119,11 +119,9 @@ export function createSearchHandler(
       );
 
       return true;
-    } catch (error) {
-      console.error(
-        "Search request failed:",
-        error
-      );
+    } catch {
+      // SCRUM-354: Never emit raw exception details to shared logs.
+      console.error("Search request failed");
 
       writeJson(
         response,
