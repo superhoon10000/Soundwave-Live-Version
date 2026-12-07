@@ -3,7 +3,6 @@ import {
     fireEvent,
     render,
     screen,
-    waitFor,
     within
 } from "@testing-library/react";
 
@@ -70,7 +69,7 @@ function response(status, data) {
 beforeEach(() => {
     vi.stubGlobal("fetch", vi.fn(async (url) => {
         if (url === "/api/library/recently-added") {
-            return response(200, [TRACK_TWO]);
+            return response(200, [TRACK_TWO, TRACK_ONE]);
         }
 
         if (url === "/api/library/favorites") {
@@ -147,10 +146,25 @@ async function selectTrackOne() {
     });
 }
 
+async function selectRecentTrackOne() {
+    const recent = await screen.findByLabelText(
+        "Recently added tracks"
+    );
+
+    fireEvent.click(within(recent).getByRole("button", {
+        name: /^Select Fixture Track One$/i
+    }));
+
+    await screen.findByText("Fixture Track One", {
+        selector: ".playback-bar .track-info strong"
+    });
+}
+
+//Updated for queue fixes
 describe("SCRUM-323 queue navigation", () => {
     test("single-track queue disables navigation", async () => {
         openLibrary();
-        await selectTrackFour();
+        await selectTrackOne();
 
         expect(screen.getByRole("button", {
             name: "Previous track"
@@ -161,87 +175,9 @@ describe("SCRUM-323 queue navigation", () => {
         })).toBeDisabled();
     });
 
-    test("Previous and Next navigate selected tracks", async () => {
+    test("Next and Previous work immediately after first selection", async () => {
         openLibrary();
         await selectTrackFour();
-        await selectTrackOne();
-
-        const previous = screen.getByRole("button", {
-            name: "Previous track"
-        });
-
-        expect(previous).toBeEnabled();
-
-        fireEvent.click(previous);
-
-        await waitFor(() => {
-            expect(screen.getByText("Fixture Track Four", {
-                selector: ".playback-bar .track-info strong"
-            })).toBeInTheDocument();
-        });
-
-        expect(screen.getByRole("button", {
-            name: "Previous track"
-        })).toBeDisabled();
-
-        const next = screen.getByRole("button", {
-            name: "Next track"
-        });
-
-        expect(next).toBeEnabled();
-        fireEvent.click(next);
-
-        await waitFor(() => {
-            expect(screen.getByText("Fixture Track One", {
-                selector: ".playback-bar .track-info strong"
-            })).toBeInTheDocument();
-        });
-
-        expect(screen.getByRole("button", {
-            name: "Next track"
-        })).toBeDisabled();
-    });
-
-    test("queue navigation persists across routes", async () => {
-        openLibrary();
-        await selectTrackFour();
-        await selectTrackOne();
-
-        fireEvent.click(screen.getByRole("link", {
-            name: "Home"
-        }));
-
-        expect(screen.getByText("Fixture Track One", {
-            selector: ".playback-bar .track-info strong"
-        })).toBeInTheDocument();
-
-        fireEvent.click(screen.getByRole("button", {
-            name: "Previous track"
-        }));
-
-        await screen.findByText("Fixture Track Four", {
-            selector: ".playback-bar .track-info strong"
-        });
-    });
-
-    test("reselecting a queued track does not duplicate it", async () => {
-        openLibrary();
-        await selectTrackFour();
-        await selectTrackOne();
-
-        const recent = await screen.findByLabelText(
-            "Recently added tracks"
-        );
-
-        // SCRUM-362: The Add to Favorites action must
-        // never be mistaken for a queue selection.
-        fireEvent.click(within(recent).getByRole("button", {
-            name: /^Select Fixture Track Four$/i
-        }));
-
-        await screen.findByText("Fixture Track Four", {
-            selector: ".playback-bar .track-info strong"
-        });
 
         expect(screen.getByRole("button", {
             name: "Previous track"
@@ -258,6 +194,118 @@ describe("SCRUM-323 queue navigation", () => {
         await screen.findByText("Fixture Track One", {
             selector: ".playback-bar .track-info strong"
         });
+
+        expect(screen.getByRole("button", {
+            name: "Next track"
+        })).toBeDisabled();
+
+        expect(screen.getByRole("button", {
+            name: "Previous track"
+        })).toBeEnabled();
+
+        fireEvent.click(screen.getByRole("button", {
+            name: "Previous track"
+        }));
+
+        await screen.findByText("Fixture Track Four", {
+            selector: ".playback-bar .track-info strong"
+        });
+
+        expect(screen.getByRole("button", {
+            name: "Previous track"
+        })).toBeDisabled();
+
+        expect(screen.getByRole("button", {
+            name: "Next track"
+        })).toBeEnabled();
+    });
+
+    test("queue navigation persists across routes", async () => {
+        openLibrary();
+        await selectRecentTrackOne();
+
+        fireEvent.click(screen.getByRole("link", {
+            name: "Home"
+        }));
+
+        expect(screen.getByText("Fixture Track One", {
+            selector: ".playback-bar .track-info strong"
+        })).toBeInTheDocument();
+
+        expect(screen.getByRole("button", {
+            name: "Previous track"
+        })).toBeEnabled();
+
+        fireEvent.click(screen.getByRole("button", {
+            name: "Previous track"
+        }));
+
+        await screen.findByText("Fixture Track Four", {
+            selector: ".playback-bar .track-info strong"
+        });
+    });
+
+    test("reselecting a queued track does not duplicate it", async () => {
+        openLibrary();
+        await selectTrackFour();
+        await selectRecentTrackOne();
+        await selectTrackFour();
+
+        expect(screen.getByRole("button", {
+            name: "Previous track"
+        })).toBeDisabled();
+
+        expect(screen.getByRole("button", {
+            name: "Next track"
+        })).toBeEnabled();
+
+        fireEvent.click(screen.getByRole("button", {
+            name: "Next track"
+        }));
+
+        await screen.findByText("Fixture Track One", {
+            selector: ".playback-bar .track-info strong"
+        });
+
+        expect(screen.getByRole("button", {
+            name: "Next track"
+        })).toBeDisabled();
+    });
+
+    test("Previous works immediately when selecting the last track", async () => {
+        openLibrary();
+        await selectRecentTrackOne();
+
+        const previous = screen.getByRole("button", {
+            name: "Previous track"
+        });
+
+        expect(previous).toBeEnabled();
+
+        expect(screen.getByRole("button", {
+            name: "Next track"
+        })).toBeDisabled();
+
+        fireEvent.click(previous);
+
+        await screen.findByText("Fixture Track Four", {
+            selector: ".playback-bar .track-info strong"
+        });
+    });
+
+    test("selecting from another list replaces the playback queue", async () => {
+        openLibrary();
+        await selectTrackFour();
+
+        expect(screen.getByRole("button", {
+            name: "Next track"
+        })).toBeEnabled();
+
+        await selectTrackOne();
+
+        expect(screen.getByRole("button", {
+            name: "Previous track"
+        })).toBeDisabled();
 
         expect(screen.getByRole("button", {
             name: "Next track"

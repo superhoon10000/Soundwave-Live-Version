@@ -149,7 +149,8 @@ describe("AlbumDetail", () => {
       expect(
         onSelectTrack
       ).toHaveBeenCalledWith(
-        3001
+        3001,
+        [3001]
       );
     }
   );

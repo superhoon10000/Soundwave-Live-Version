@@ -78,21 +78,18 @@ export default function App() {
   /* SCRUM-323: Keep the selected track and queue stable across routes. */
   const [queue, setQueue] = useState(() => createQueue());
 
-  const handleSelectTrack = useCallback((trackId) => {
+  // Initialize playback using the ordered track list
+  // from which the user selected a song.
+  const handleSelectTrack = useCallback((trackId, trackIds = []) => {
     if (!Number.isInteger(trackId) || trackId <= 0) {
       return;
     }
 
-    setQueue((current) => {
-      if (current.trackIds.includes(trackId)) {
-        return selectQueueTrack(current, trackId);
-      }
+    const queueTrackIds = trackIds.includes(trackId)
+      ? trackIds
+      : [trackId];
 
-      return createQueue(
-        [...current.trackIds, trackId],
-        trackId
-      );
-    });
+    setQueue(createQueue(queueTrackIds, trackId));
   }, []);
 
   const handleNextTrack = useCallback(() => {
