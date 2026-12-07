@@ -1,0 +1,113 @@
+name: Soundwave Media Import
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type IMPORT to upload the reviewed manifest batch to production'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+# Share the deployment lock so imports cannot race a production release.
+concurrency:
+  group: soundwave-production
+  cancel-in-progress: false
+
+jobs:
+  import:
+    if: github.ref == 'refs/heads/main' && inputs.confirm == 'IMPORT'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    env:
+      PROJECT: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+      WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+      DEPLOY_SA: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      JOB_SA: ${{ vars.CLOUD_RUN_JOB_SERVICE_ACCOUNT }}
+      SERVICE: ${{ vars.CLOUD_RUN_SERVICE }}
+      SQL_INSTANCE: ${{ vars.CLOUD_SQL_INSTANCE }}
+      MEDIA_BUCKET: ${{ vars.MEDIA_BUCKET }}
+      DEMO_USERNAME: ${{ vars.DEMO_USERNAME }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate reviewed files before cloud access
+        run: |
+          set -euo pipefail
+          for key in PROJECT REGION WIF_PROVIDER DEPLOY_SA JOB_SA SERVICE SQL_INSTANCE MEDIA_BUCKET DEMO_USERNAME; do
+            test -n "${!key}" || { echo "Missing variable: $key"; exit 1; }
+          done
+          node --test scripts/media-import.test.mjs
+          node scripts/upload-media.mjs --check
+          npm ci --prefix server --omit=dev --no-audit --no-fund
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Require this commit to be deployed successfully first
+        run: |
+          set -euo pipefail
+          gcloud run services describe "$SERVICE" --project="$PROJECT" --region="$REGION" --format=json > "$RUNNER_TEMP/media-service.json"
+          node --input-type=module <<'NODE'
+          import { readFileSync, appendFileSync } from 'node:fs';
+          import assert from 'node:assert/strict';
+          const service = JSON.parse(readFileSync(`${process.env.RUNNER_TEMP}/media-service.json`, 'utf8'));
+          const traffic = service.status.traffic.filter(item => item.percent > 0);
+          assert.equal(traffic.length, 1, 'Import requires a single production revision');
+          assert.equal(traffic[0].percent, 100);
+          const url = new URL(service.status.url);
+          assert.equal(url.protocol, 'https:');
+          assert.ok(url.hostname.endsWith('.run.app'));
+          const response = await fetch(new URL('/release.json', url), { signal: AbortSignal.timeout(30000) });
+          assert.equal(response.status, 200);
+          assert.equal((await response.json()).commitSha, process.env.GITHUB_SHA, 'Wait for successful CD of this commit before importing');
+          assert.match(traffic[0].revisionName, /^[a-z][a-z0-9-]+$/);
+          appendFileSync(process.env.GITHUB_ENV, `SOUNDWAVE_URL=${url.origin}\nMEDIA_REVISION=${traffic[0].revisionName}\nMEDIA_JOB=soundwave-media-${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT}\n`);
+          NODE
+      - name: Resolve immutable production image
+        run: |
+          set -euo pipefail
+          image=$(gcloud run revisions describe "$MEDIA_REVISION" --project="$PROJECT" --region="$REGION" --format='value(status.imageDigest)')
+          [[ "$image" =~ @sha256:[a-f0-9]{64}$ ]] || { echo 'Production image digest missing'; exit 1; }
+          echo "MEDIA_IMAGE=$image" >> "$GITHUB_ENV"
+      - name: Upload new objects without overwriting existing audio
+        run: node scripts/upload-media.mjs
+      - name: Import only manifest tracks using the existing database secret
+        run: |
+          set -euo pipefail
+          gcloud run jobs create "$MEDIA_JOB" \
+            --project="$PROJECT" --region="$REGION" --image="$MEDIA_IMAGE" \
+            --service-account="$JOB_SA" --set-cloudsql-instances="$SQL_INSTANCE" \
+            --set-env-vars="PGHOST=/cloudsql/$SQL_INSTANCE,PGPORT=5432,PGUSER=soundwave_app,PGDATABASE=soundwave_prod,MEDIA_ROOT=/mnt/music" \
+            --set-secrets=PGPASSWORD=soundwave-db-password:1 \
+            --add-volume="name=music,type=cloud-storage,bucket=$MEDIA_BUCKET,readonly=true" \
+            --add-volume-mount=volume=music,mount-path=/mnt/music \
+            --command=node --args=server/scripts/import-deployed-media.mjs \
+            --tasks=1 --parallelism=1 --max-retries=0 --task-timeout=600s \
+            --cpu=1 --memory=512Mi --quiet
+          gcloud run jobs execute "$MEDIA_JOB" --project="$PROJECT" --region="$REGION" --wait --quiet
+      - name: Verify authenticated production playback
+        env:
+          DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4 5 6; do
+            if node scripts/verify-media-import.mjs; then exit 0; fi
+            if [ "$attempt" -lt 6 ]; then sleep 10; fi
+          done
+          exit 1
+      - name: Remove successful one-time job
+        run: |
+          gcloud run jobs delete "$MEDIA_JOB" --project="$PROJECT" --region="$REGION" --quiet
+          echo 'Manifest songs imported and authenticated audio verified.' >> "$GITHUB_STEP_SUMMARY"

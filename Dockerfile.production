@@ -15,6 +15,10 @@ COPY database/package*.json ./database/
 RUN cd database && npm ci --omit=dev
 COPY server/src ./server/src
 COPY server/scripts/bootstrap-demo.mjs ./server/scripts/bootstrap-demo.mjs
+COPY server/scripts/import-deployed-media.mjs ./server/scripts/import-deployed-media.mjs
+COPY scripts/media-manifest.mjs ./scripts/media-manifest.mjs
+COPY database/lib/media-importer.js ./database/lib/media-importer.js
+COPY database/media-import.json ./database/media-import.json
 COPY database/migrate.js database/seed.js ./database/
 COPY database/migrations ./database/migrations
 COPY database/seeds ./database/seeds

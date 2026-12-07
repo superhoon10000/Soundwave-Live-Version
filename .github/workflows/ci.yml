@@ -94,6 +94,11 @@ jobs:
         working-directory: server
         run: node --test test/track-persistence.test.js
 
+      - name: Check media import manifest and upload safeguards
+        run: |
+          node --test scripts/media-import.test.mjs database/test/media-importer.test.js
+          node scripts/upload-media.mjs --check
+
   client-lint:
     name: Client Lint
     runs-on: ubuntu-latest
