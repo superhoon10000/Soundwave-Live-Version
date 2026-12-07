@@ -410,7 +410,10 @@ export default function Search({ onSelectTrack }) {
                         type="button"
                         aria-label={`Play ${track.title}`}
                         onClick={() =>
-                          onSelectTrack?.(track.id)
+                          onSelectTrack?.(
+                            track.id,
+                            results.tracks.map((item) => item.id)
+                          )
                         }
                       >
                         Play

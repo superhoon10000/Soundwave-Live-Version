@@ -372,7 +372,10 @@ export default function Library({
                       type="button"
                       className="library-track__select"
                       onClick={() => {
-                        onSelectTrack?.(track.id);
+                        onSelectTrack?.(
+                          track.id,
+                          tracks.map((item) => item.id)
+                        );
                       }}
                       aria-label={`Select ${track.title}`}
                     >

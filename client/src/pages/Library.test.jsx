@@ -310,7 +310,8 @@ describe("Library recently-added browse", () => {
             expect(
                 onSelectTrack
             ).toHaveBeenCalledWith(
-                3004
+                3004,
+                [3004]
             );
         }
     );

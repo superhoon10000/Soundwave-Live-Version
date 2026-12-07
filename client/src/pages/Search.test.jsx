@@ -210,7 +210,8 @@ describe("Search / Sprint 5 Discovery", () => {
     expect(onSelectTrack).toHaveBeenCalledTimes(1);
 
     expect(onSelectTrack).toHaveBeenCalledWith(
-      3001
+      3001,
+      [3001]
     );
   });
 

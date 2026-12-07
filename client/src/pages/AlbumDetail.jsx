@@ -405,7 +405,10 @@ export default function AlbumDetail({
                       type="button"
                       onClick={() => {
                         if (typeof onSelectTrack === "function") {
-                          onSelectTrack(track.id);
+                          onSelectTrack(
+                            track.id,
+                            tracks.map((item) => item.id)
+                          );
                         }
                       }}
                       aria-label={`Play ${track.title || "track"}`}

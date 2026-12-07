@@ -346,7 +346,10 @@ export default function FavoritesSection({
                     type="button"
                     className="favorites-section__select"
                     onClick={() => {
-                      onSelectTrack?.(track.id);
+                      onSelectTrack?.(
+                        track.id,
+                        tracks.map((item) => item.id)
+                      );
                     }}
                     disabled={
                       typeof onSelectTrack !== "function"
