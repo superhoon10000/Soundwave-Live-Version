@@ -34,6 +34,7 @@ const NEW_MIGRATIONS = [
   '20261008_cmg_001_revoked_access_tokens.sql',
   '20261011_ayu_003_user_favorites.sql',
   '20261029_mchoi_001_playback_events.sql',
+  '20261209_bryan_001_user_avatars.sql',
 ];
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -525,7 +526,11 @@ async function main() {
 
   const firstOutput = runNode(['migrate.js']);
 
-  assertMigrationOutput(firstOutput, 3, 5);
+  assertMigrationOutput(
+    firstOutput,
+    NEW_MIGRATIONS.length,
+    HISTORICAL_MIGRATIONS.length,
+  );
 
   for (const filename of NEW_MIGRATIONS) {
     assert.match(
