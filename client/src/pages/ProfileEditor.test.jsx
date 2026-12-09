@@ -27,7 +27,12 @@ function setup(initial = account(), patch = async () => response(200, initial)) 
     if (options.method === "PATCH") return patch(url, options);
     throw new Error(`Unexpected method: ${options.method}`);
   });
-  vi.stubGlobal("fetch", fetchMock);
+  // The profile picture loads separately; keep it out of these request counts.
+  vi.stubGlobal("fetch", (url, options) =>
+    url === "/account/avatar"
+      ? Promise.resolve(response(404, { error: "avatar_not_found" }))
+      : fetchMock(url, options)
+  );
   const view = render(
     <MemoryRouter><Profile accessToken={TOKEN} /></MemoryRouter>
   );

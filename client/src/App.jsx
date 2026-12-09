@@ -24,6 +24,7 @@ import Home from "./pages/Home";
 import Search from "./pages/Search";
 import Library from "./pages/Library";
 import Login from "./pages/Login";
+import Register from "./pages/Register";
 import Profile from "./pages/Profile";
 import CatalogDebug from "./pages/CatalogDebug";
 import Artists from "./pages/Artists";
@@ -154,6 +155,10 @@ export default function App() {
             }
           />
 
+          <Route
+            path="/register"
+            element={<Register setAccessToken={setAccessToken} />}
+          />
           <Route
             path="/profile"
             element={<Profile accessToken={accessToken} />}
