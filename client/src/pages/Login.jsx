@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import "../styles/login.css";
 
 export default function Login({
@@ -168,6 +169,11 @@ export default function Login({
               : "Login"}
           </button>
         </form>
+
+        <p className="login-footer">
+          New to Soundwave?{" "}
+          <Link to="/register">Create an account</Link>
+        </p>
 
         <p className="login-footer">
           Securely connect to your Soundwave server.

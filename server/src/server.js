@@ -48,6 +48,14 @@ import {
   createPlaybackEventsRepository
 } from "./data/playback-events.repository.js";
 
+import {
+  createAccountFeaturesRepository
+} from "./data/account-features.repository.js";
+
+import {
+  createAccountFeaturesHandler
+} from "./account/account-features.js";
+
 const { Pool } = pg;
 
 const port =
@@ -158,6 +166,11 @@ createApp({
   handleCatalogRequest,
 
   handleSearchRequest,
+
+  handleAccountFeaturesRequest:
+  createAccountFeaturesHandler(
+    createAccountFeaturesRepository(database)
+  ),
 
   handleFrontendRequest: process.env.FRONTEND_DIST
     ? createFrontendHandler(process.env.FRONTEND_DIST)
