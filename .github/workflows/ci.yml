@@ -609,6 +609,21 @@ jobs:
         run: |
           node --env-file=../database/.env.test --test integration/catalog-media-read-model-oracle.check.mjs
           
+      - name: Database-only release backup and restore preflight
+        working-directory: database
+        run: node test/release-restore-preflight.mjs
+
+      - name: Upload database-only preflight evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: soundwave-db-release-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          path: |
+            artifacts/db-release/**/verification.json
+            artifacts/db-release/**/commands.txt
+          if-no-files-found: warn
+          retention-days: 30
+
   build-metadata:
     name: Build Metadata
     runs-on: ubuntu-latest
