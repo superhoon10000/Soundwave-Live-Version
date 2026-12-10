@@ -9,3 +9,6 @@ node_modules/
 gha-creds-*.json
 artifacts/
 *.secret
+
+# Interrupted database-only rehearsal staging
+database/.release-baseline-*/
