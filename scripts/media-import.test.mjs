@@ -71,3 +71,184 @@ test('permission and server failures stop uploads without exposing the token', a
 test('committed manifest has valid paths and hashes', async () => {
   assert.ok((await readManifest()).length > 0);
 });
+
+ 
+// SCRUM-225: additional abuse cases for the reviewed media-import path.
+
+test('manifest rejects a batch exceeding 20 tracks', () => {
+  const tracks = Array.from({ length: 21 }, (_, i) => ({
+    ...entry,
+    path: `mediaFiles/Song ${i}.mp3`
+  }));
+
+  assert.equal(
+    validateManifest(manifest(tracks.slice(0, 20))).length,
+    20
+  );
+
+  assert.throws(
+    () => validateManifest(manifest(tracks)),
+    /1.20 tracks/
+  );
+});
+
+test('preflight rejects empty, oversized and directory inputs', async (t) => {
+  const { truncate } = await import('node:fs/promises');
+
+  const root = await mkdtemp(
+    path.join(os.tmpdir(), 'soundwave-upload-abuse-')
+  );
+
+  t.after(() => rm(root, {
+    recursive: true,
+    force: true
+  }));
+
+  await mkdir(path.join(root, 'mediaFiles'));
+  const source = path.join(root, entry.path);
+
+  // Empty file.
+  await writeFile(source, '');
+
+  await assert.rejects(
+    verifiedFiles(root, [entry]),
+    /Invalid MP3 file size/
+  );
+
+  // One byte above the 64 MiB limit.
+  await truncate(source, 64 * 1024 * 1024 + 1);
+
+  await assert.rejects(
+    verifiedFiles(root, [entry]),
+    /Invalid MP3 file size/
+  );
+
+  // Directory disguised as an MP3 file.
+  await rm(source);
+  await mkdir(source);
+
+  await assert.rejects(
+    verifiedFiles(root, [entry]),
+    /Invalid MP3 file size/
+  );
+});
+
+test('preflight rejects a symlink escaping the media root', async (t) => {
+  const { symlink } = await import('node:fs/promises');
+
+  const parent = await mkdtemp(
+    path.join(os.tmpdir(), 'soundwave-upload-link-')
+  );
+
+  t.after(() => rm(parent, {
+    recursive: true,
+    force: true
+  }));
+
+  const root = path.join(parent, 'repo');
+
+  await mkdir(path.join(root, 'mediaFiles'), {
+    recursive: true
+  });
+
+  const outside = path.join(parent, 'outside.mp3');
+
+  await writeFile(outside, bytes);
+
+  try {
+    await symlink(
+      outside,
+      path.join(root, entry.path),
+      'file'
+    );
+  } catch (error) {
+    if (
+      process.platform === 'win32' &&
+      ['EPERM', 'EACCES'].includes(error.code)
+    ) {
+      t.skip(
+        'Windows requires permission to create symbolic links'
+      );
+      return;
+    }
+
+    throw error;
+  }
+
+  await assert.rejects(
+    verifiedFiles(root, [entry]),
+    /Media escaped its root/
+  );
+});
+
+test('a corrupt second track rejects the entire preflight batch', async (t) => {
+  const root = await mkdtemp(
+    path.join(os.tmpdir(), 'soundwave-upload-batch-')
+  );
+
+  t.after(() => rm(root, {
+    recursive: true,
+    force: true
+  }));
+
+  await mkdir(path.join(root, 'mediaFiles'));
+
+  const second = {
+    ...entry,
+    path: 'mediaFiles/Song 2.mp3'
+  };
+
+  await writeFile(path.join(root, entry.path), bytes);
+
+  await writeFile(
+    path.join(root, second.path),
+    'corrupt bytes'
+  );
+
+  await assert.rejects(
+    verifiedFiles(root, [entry, second]),
+    /SHA-256 mismatch/
+  );
+});
+
+test('upload rejects bad requests and oversized payload responses without retry', async () => {
+  for (const status of [400, 413]) {
+    let calls = 0;
+
+    await assert.rejects(
+      uploadFile({
+        bucket: 'test-bucket',
+        file: { ...entry, bytes },
+        token: 'fake-token',
+
+        request: async () => {
+          calls++;
+
+          return new Response(
+            'private error body',
+            { status }
+          );
+        }
+      }),
+
+      error => {
+        assert.match(
+          error.message,
+          new RegExp(`HTTP ${status}`)
+        );
+
+        assert.ok(
+          !error.message.includes('fake-token')
+        );
+
+        assert.ok(
+          !error.message.includes('private error body')
+        );
+
+        return true;
+      }
+    );
+
+    assert.equal(calls, 1);
+  }
+});
