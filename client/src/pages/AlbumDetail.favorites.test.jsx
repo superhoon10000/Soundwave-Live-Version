@@ -445,7 +445,7 @@ describe("Sprint 5 Album Detail Favorites", () => {
 
       expect(
         onSelectTrack
-      ).toHaveBeenCalledWith(3001);
+      ).toHaveBeenCalledWith(3001, [3001, 3002]);
     }
   );
 });

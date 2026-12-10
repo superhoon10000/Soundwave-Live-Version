@@ -87,7 +87,7 @@ test("loads favorites with Bearer token", async () => {
     })
   );
 
-  expect(onSelectTrack).toHaveBeenCalledWith(3001);
+  expect(onSelectTrack).toHaveBeenCalledWith(3001, [3001]);
 });
 
 test("displays an empty favorites state", async () => {

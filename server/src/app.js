@@ -109,6 +109,7 @@ export function createApp({
   handleCatalogRequest,
   handleSearchRequest,
   handleFrontendRequest,
+  handleAccountFeaturesRequest,
   mediaRoot = DEFAULT_MEDIA_ROOT
 } = {}) {
   if (
@@ -169,7 +170,12 @@ export function createApp({
         req.url === "/api/library/favorites"
       )) ||
       (req.method === "PATCH" &&
-        req.url === "/account/profile");
+        req.url === "/account/profile") ||
+      // Password change and profile picture routes.
+      (req.method === "PATCH" &&
+        req.url === "/account/password") ||
+      (["GET", "PUT", "DELETE"].includes(req.method) &&
+        req.url === "/account/avatar");
 
     // Reuse the already-verified, revocation-checked principal.
     let requestPrincipal = null;
@@ -185,6 +191,16 @@ export function createApp({
       if (!requestPrincipal) {
         return;
       }
+    }
+
+    /*
+     * Registration, password change and profile pictures.
+     */
+    if (
+      handleAccountFeaturesRequest &&
+      await handleAccountFeaturesRequest(req, res, requestPrincipal)
+    ) {
+      return;
     }
 
     /*

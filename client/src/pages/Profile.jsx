@@ -7,6 +7,8 @@ import { Link } from "react-router-dom";
 
 import "../styles/profile.css";
 import ProfileEditor from "./ProfileEditor";
+import ChangePassword from "../components/ChangePassword";
+import ProfilePicture from "../components/ProfilePicture";
 
 export default function Profile({ accessToken }) {
   return <ProfileView key={accessToken || "guest"} accessToken={accessToken} />;
@@ -152,6 +154,11 @@ function ProfileView({ accessToken }) {
 
         <h1>Account Profile</h1>
 
+        <ProfilePicture
+          accessToken={accessToken}
+          username={profile.user.username}
+        />
+
         <div className="profile-details">
           <span>Username</span>
           <strong>
@@ -175,6 +182,7 @@ function ProfileView({ accessToken }) {
           profile={profile}
           onProfileChange={setProfile}
         />
+        <ChangePassword accessToken={accessToken} />
       </section>
     </main>
   );

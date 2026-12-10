@@ -213,7 +213,7 @@ describe("SCRUM-362 Favorites write integration", () => {
         })
       );
 
-      expect(onSelectTrack).toHaveBeenCalledWith(3002);
+      expect(onSelectTrack).toHaveBeenCalledWith(3002, [3001, 3002]);
     }
   );
 

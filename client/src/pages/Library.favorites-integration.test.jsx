@@ -175,7 +175,8 @@ test(
         );
 
         expect(onSelectTrack).toHaveBeenCalledWith(
-            3001
+            3001,
+            [3001]
         );
 
         // SCRUM-362:
@@ -191,7 +192,8 @@ test(
         );
 
         expect(onSelectTrack).toHaveBeenCalledWith(
-            3004
+            3004,
+            [3004]
         );
 
         expect(onSelectTrack).toHaveBeenCalledTimes(
