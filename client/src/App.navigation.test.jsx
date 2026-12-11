@@ -470,7 +470,7 @@ describe("SCRUM-201 client navigation", () => {
         ).toBeInTheDocument();
     });
 
-    test("remounting App resets in-memory authentication state", async () => {
+    test("remounting App restores the login saved for this tab, but a new tab starts logged out", async () => {
         mockAuthenticatedRequests();
 
         const { unmount } = renderApp(["/login"]);
@@ -505,16 +505,28 @@ describe("SCRUM-201 client navigation", () => {
 
         unmount();
 
-        renderApp(["/library"]);
+        // A page refresh in the same tab keeps the user logged in.
+        const refreshed = renderApp(["/library"]);
 
         expect(
-            screen.getByText("Login required")
-        ).toBeInTheDocument();
+            screen.queryByText("Login required")
+        ).not.toBeInTheDocument();
 
         await waitFor(() => {
             expect(
                 screen.getByTestId("current-path")
             ).toHaveTextContent("/library");
         });
+
+        refreshed.unmount();
+
+        // A new tab has no saved login, so it starts logged out.
+        window.sessionStorage.clear();
+
+        renderApp(["/library"]);
+
+        expect(
+            screen.getByText("Login required")
+        ).toBeInTheDocument();
     });
 });
