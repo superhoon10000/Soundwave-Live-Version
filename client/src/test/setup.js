@@ -4,4 +4,6 @@ import { afterEach } from "vitest";
 
 afterEach(() => {
     cleanup();
+    // Keep a saved login from one test leaking into the next.
+    window.sessionStorage.clear();
 });

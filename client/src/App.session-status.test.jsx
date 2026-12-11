@@ -124,12 +124,30 @@ describe("SCRUM-206 App integration", () => {
     expect(screen.queryByText("Signed in · Administrator")).toBeNull();
   });
 
-  test("a fresh mount never restores a previously authenticated session", async () => {
+  test("a remount re-verifies the saved session with the server before trusting it", async () => {
     mockLoginRequests({ role: "admin" });
     const view = renderApp();
     await login();
     expect(await screen.findByText("Signed in · Administrator")).toBeTruthy();
     view.unmount();
+    fetch.mockClear();
+    renderApp();
+    expect(await screen.findByText("Signed in · Administrator")).toBeTruthy();
+    expect(fetch).toHaveBeenCalledWith(
+      "/auth/me",
+      expect.objectContaining({
+        headers: { Authorization: "Bearer verified-test-token" }
+      })
+    );
+  });
+
+  test("a fresh tab with no saved session never restores a previous login", async () => {
+    mockLoginRequests({ role: "admin" });
+    const view = renderApp();
+    await login();
+    expect(await screen.findByText("Signed in · Administrator")).toBeTruthy();
+    view.unmount();
+    window.sessionStorage.clear();
     fetch.mockClear();
     renderApp();
     expect(screen.queryByLabelText("Session status")).toBeNull();

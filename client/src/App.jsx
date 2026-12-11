@@ -1,7 +1,13 @@
 import {
   useCallback,
+  useEffect,
   useState
 } from "react";
+
+import {
+  readStoredAccessToken,
+  storeAccessToken
+} from "./session-storage";
 
 import {
   Routes,
@@ -41,10 +47,16 @@ export default function App() {
       loginViewEpoch
     },
     setSession
-  ] = useState({
-    accessToken: "",
+  ] = useState(() => ({
+    // Restore the login saved before a page refresh, if any.
+    accessToken: readStoredAccessToken(),
     loginViewEpoch: 0
-  });
+  }));
+
+  // Save the token on login; remove it on logout or expiry.
+  useEffect(() => {
+    storeAccessToken(accessToken);
+  }, [accessToken]);
 
   const setAccessToken = useCallback((token) => {
     setSession((current) => ({
