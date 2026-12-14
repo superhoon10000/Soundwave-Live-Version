@@ -78,6 +78,33 @@ export default function App() {
   }, []);
 
   /*
+   * Sidebar logout: revoke the token on the server, then clear it here.
+   * Returns false when the server could not confirm the logout, so the
+   * user stays signed in and can try again (matches SessionStatus).
+   */
+  const handleLogout = useCallback(async () => {
+    const token = accessToken;
+    if (!token) return true;
+
+    try {
+      const response = await fetch("/auth/logout", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store"
+      });
+
+      // 401 means the token was already expired or revoked.
+      if (response.status === 204 || response.status === 401) {
+        handleSessionInvalidated(token);
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }, [accessToken, handleSessionInvalidated]);
+
+  /*
    * Allison Yu — SCRUM-362:
    * A shared revision tells mounted Favorites consumers to re-read
    * their state after a successful mutation. The API is authoritative.
@@ -129,7 +156,10 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <Sidebar />
+      <Sidebar
+        isLoggedIn={Boolean(accessToken)}
+        onLogout={handleLogout}
+      />
 
       <main className="page-content">
         <SessionStatus
