@@ -1,8 +1,30 @@
-import { Link } from "react-router-dom"
+import { useState } from "react"
+import { Link, useNavigate } from "react-router-dom"
 import BackendStatus from "./BackendStatus"
 import "./Sidebar.css"
 
-export default function Sidebar() {
+export default function Sidebar({ isLoggedIn = false, onLogout }) {
+    const navigate = useNavigate()
+    const [loggingOut, setLoggingOut] = useState(false)
+    const [logoutError, setLogoutError] = useState("")
+
+    async function handleLogout() {
+        if (loggingOut) return
+
+        setLoggingOut(true)
+        setLogoutError("")
+
+        const loggedOut = await onLogout?.()
+
+        setLoggingOut(false)
+
+        if (loggedOut) {
+            navigate("/login")
+        } else {
+            setLogoutError("Couldn't log out. Please try again.")
+        }
+    }
+
     return (
         <aside className="sidebar">
             <div className="sidebar-brand">Soundwave</div>
@@ -12,8 +34,25 @@ export default function Sidebar() {
                 <Link to="/search">Search</Link>
                 <Link to="/library">Library</Link>
                 <Link to="/profile">Profile</Link>
-                <Link to="/login">Login</Link>
+                {isLoggedIn ? (
+                    <button
+                        type="button"
+                        className="sidebar-logout"
+                        onClick={handleLogout}
+                        disabled={loggingOut}
+                    >
+                        {loggingOut ? "Logging out..." : "Logout"}
+                    </button>
+                ) : (
+                    <Link to="/login">Login</Link>
+                )}
             </nav>
+
+            {logoutError && (
+                <p className="sidebar-error" role="alert">
+                    {logoutError}
+                </p>
+            )}
 
             <div className="sidebar-section">
                 <h3>Recently played</h3>

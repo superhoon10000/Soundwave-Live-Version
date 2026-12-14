@@ -107,3 +107,24 @@ describe("Login survives a page refresh", () => {
     expect(screen.queryByText("Signed in · User")).toBeNull();
   });
 });
+
+describe("Sidebar Login and Logout", () => {
+  test("the sidebar shows Logout when logged in, and Login again after logging out", async () => {
+    window.sessionStorage.setItem(STORAGE_KEY, "saved-test-token");
+    mockServer();
+    renderApp("/");
+
+    expect(await screen.findByText("Signed in · User")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Login" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Logout" }));
+
+    expect(await screen.findByRole("link", { name: "Login" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Login" })).toBeTruthy();
+    expect(fetch).toHaveBeenCalledWith(
+      "/auth/logout",
+      expect.objectContaining({ method: "POST" })
+    );
+    expect(window.sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+});
