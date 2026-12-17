@@ -5,8 +5,36 @@ import {
   useState
 } from "react";
 
+import {
+  Link,
+  useInRouterContext
+} from "react-router-dom";
+
 import FavoritesSection from "../components/FavoritesSection.jsx";
 import "./Library.css";
+
+/*
+ * Bryan Chavez — Sprint 6: button from the Library to the Albums page.
+ * Uses a router Link inside the app, and a plain link when the page is
+ * rendered on its own (for example, in isolated component tests).
+ */
+function AlbumsButton() {
+  const inRouter = useInRouterContext();
+
+  if (inRouter) {
+    return (
+      <Link className="library-page__albums-button" to="/albums">
+        Albums
+      </Link>
+    );
+  }
+
+  return (
+    <a className="library-page__albums-button" href="/albums">
+      Albums
+    </a>
+  );
+}
 
 function formatDuration(durationMs) {
   if (!Number.isFinite(durationMs) || durationMs < 0) {
@@ -317,6 +345,8 @@ export default function Library({
         <p>
           Browse tracks recently added to Soundwave.
         </p>
+
+        <AlbumsButton />
       </header>
 
       {recentStatus === "loading" && (

@@ -1,9 +1,16 @@
 import {
     cleanup,
+    fireEvent,
     render,
     screen,
     waitFor
 } from "@testing-library/react";
+
+import {
+    MemoryRouter,
+    Route,
+    Routes
+} from "react-router-dom";
 
 import {
     afterEach,
@@ -315,4 +322,29 @@ describe("Library recently-added browse", () => {
             );
         }
     );
+});
+describe("Library Albums button (Sprint 6)", () => {
+    test("links to the Albums page", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn().mockResolvedValue({
+                ok: true,
+                status: 200,
+                json: async () => ({ tracks: [] })
+            })
+        );
+
+        render(
+            <MemoryRouter initialEntries={["/library"]}>
+                <Routes>
+                    <Route path="/library" element={<Library accessToken="test-jwt" />} />
+                    <Route path="/albums" element={<p>Albums page</p>} />
+                </Routes>
+            </MemoryRouter>
+        );
+
+        fireEvent.click(screen.getByRole("link", { name: "Albums" }));
+
+        expect(await screen.findByText("Albums page")).toBeInTheDocument();
+    });
 });
